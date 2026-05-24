@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Download Snake Game Project</title>
+    <!-- JSZip Library for creating the zip file -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <style>
+        :root {
+            --bg: #1a1a2e;
+            --box-bg: #16213e;
+            --border: #0f3460;
+            --primary: #00ff88;
+            --text: #ffffff;
+        }
+        body {
+            margin: 0;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg, var(--bg) 0%, #0f3460 100%);
+            font-family: 'Segoe UI', Roboto, sans-serif;
+            color: var(--text);
+        }
+        .container {
+            background: var(--box-bg);
+            padding: 40px;
+            border-radius: 20px;
+            border: 1px solid var(--border);
+            text-align: center;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            max-width: 400px;
+            width: 90%;
+        }
+        h1 { margin: 0 0 10px 0; font-size: 2em; background: linear-gradient(90deg, #00ff88, #00d4ff); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        p { color: #a0a0b0; margin-bottom: 30px; }
+        .file-list {
+            text-align: left;
+            background: rgba(0,0,0,0.2);
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 30px;
+            font-size: 0.9em;
+            font-family: monospace;
+        }
+        .file-list div { padding: 2px 0; color: #888; }
+        .file-list div::before { content: "📄 "; }
+        button {
+            background: linear-gradient(135deg, #00ff88, #00d4ff);
+            border: none;
+            padding: 15px 40px;
+            border-radius: 50px;
+            font-size: 1.1em;
+            font-weight: bold;
+            color: #000;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            box-shadow: 0 5px 15px rgba(0, 255, 136, 0.3);
+        }
+        button:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0, 255, 136, 0.4); }
+        button:active { transform: translateY(0); }
+        .status { margin-top: 20px; font-size: 0.9em; min-height: 20px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🐍 Snake Game</h1>
+        <p>Flask + Pygame + Docker + Deployment Scripts</p>
+        
+        <div class="file-list">
+            <div>app.py</div>
+            <div>requirements.txt</div>
+            <div>Dockerfile</div>
+            <div>docker-compose.yml</div>
+            <div>nginx.conf</div>
+            <div>Procfile</div>
+            <div>deploy.sh</div>
+            <div>README.md</div>
+            <div>.dockerignore</div>
+            <div>.env.example</div>
+        </div>
+
+        <button id="downloadBtn">⬇ Download ZIP</button>
+        <div class="status" id="status"></div>
+    </div>
+
+    <script>
+        // Content of files to be included in the zip
+        const files = {
+            "app.py": `from flask import Flask, render_template_string, request, jsonify
+import pygame
+import random
+import threading
+import time
+import os
+import logging
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+app = Flask(__name__)
+
+# Configurações do jogo
+LARGURA, ALTURA = 600, 400
+TAM_BLOCO = 20
+FPS = 10
+
+# Estado do jogo compartilhado
+class Game:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.pontuacao = 0
+        self.game_over = False
+        self.paused = False
+        self.iniciado = False
+        self.reset()
+        
+        self.frutas_cores = [
+            (255, 0, 0), (0, 255, 255), (255, 255, 0), (255, 0, 255),
+            (255, 165, 0), (128, 0, 128), (0, 255, 128), (255, 105, 180),
+            (255, 215, 0), (0, 191, 255), (144, 238, 144), (255, 99, 71),
+        ]
+    
+    def reset(self):
+        with self.lock:
+            self.x = LARGURA // 2
+            self.y = ALTURA // 2
+            self.dx = 0
+            self.dy = 0
+            self.corpo = [[self.x, self.y]]
+            self.comprimento = 1
+            self.pontuacao = 0
+            self.game_over = False
+            self.paused = False
+            self.iniciado = False
+            self.gerar_comida()
+            self.cor_fruta_atual = random.choice(self.frutas_cores)
+            self.last_update = time.time()
+    
+    def gerar_comida(self):
+        self.comida_x = round(random.randrange(0, LARGURA - TAM_BLOCO) / float(TAM_BLOCO)) * float(TAM_BLOCO)
+        self.comida_y = round(random.randrange(0, ALTURA - TAM_BLOCO) / float(TAM_BLOCO)) * float(TAM_BLOCO)
+        while [self.comida_x, self.comida_y] in self.corpo:
+            self.comida_x = round(random.randrange(0, LARGURA - TAM_BLOCO) / float(TAM_BLOCO)) * float(TAM_BLOCO)
+            self.comida_y = round(random.randrange(0, ALTURA - TAM_BLOCO) / float(TAM_BLOCO)) * float(TAM_BLOCO)
+    
+    def handle_input(self, direction):
+        with self.lock:
+            if self.game_over:
+                if direction == "RESTART":
+                    self.reset()
+                return
+            
+            if direction == "START" and not self.iniciado:
+                self.dx = TAM_BLOCO
+                self.dy = 0
+                self.iniciado = True
+                return
+            
+            if self.paused and direction == "PAUSE":
+                self.paused = False
+                return
+            
+            if direction == "PAUSE":
+                self.paused = True
+                return
+            
+            if not self.iniciado:
+                return
+            
+            if direction == "UP" and self.dy == 0:
+                self.dx, self.dy = 0, -TAM_BLOCO
+            elif direction == "DOWN" and self.dy == 0:
+                self.dx, self.dy = 0, TAM_BLOCO
+            elif direction == "LEFT" and self.dx == 0:
+                self.dx, self.dy = -TAM_BLOCO, 0
+            elif direction == "RIGHT" and self.dx == 0:
+                self.dx, self.dy = TAM_BLOCO, 0
+    
+    def update(self):
+        with self.lock:
+            if self.game_over or self.paused or not self.iniciado:
+                return
+            
+            now = time.time()
+            if now - self.last_update < (1.0 / FPS):
+                return
+            self.last_update = now
+            
+            self.x += self.dx
+            self.y += self.dy
+            
+            if (self.x < 0 or self.x >= LARGURA or 
+                self.y < 0 or self.y >= ALTURA or 
+                [self.x, self.y] in self.corpo[:-1]):
+                self.game_over = True
+                return
+            
+            self.corpo.append([self.x, self.y])
+            if len(self.corpo) > self.comprimento:
+                del self.corpo[0]
+            
+            if self.x == self.comida_x and self.y == self.comida_y:
+                self.comprimento += 1
+                self.pontuacao += 10
+                self.gerar_comida()
+                nova_cor = random.choice(self.frutas_cores)
+                while nova_cor == self.cor_fruta_atual:
+                    nova_cor = random.choice(self.frutas_cores)
+                self.cor_fruta_atual = nova_cor
+    
+    def get_state(self):
+        with self.lock:
+            return {
+                'corpo': self.corpo.copy(),
+                'comida_x': self.comida_x,
+                'comida_y': self.comida_y,
+                'cor_fruta': list(self.cor_fruta_atual),
+                'pontuacao': self.pontuacao,
+                'game_over': self.game_over,
+                'iniciado': self.iniciado,
+                'paused': self.paused,
+            }
+
+game = Game()
+
+TEMPLATE = '''
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#1a1a2e">
+    <title>🐍 Jogo da Cobrinha</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body {
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+            justify-content: center; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: #fff; overflow: hidden;
+        }
+        .game-container {
+            background: rgba(255, 255, 255, 0.05); border-radius: 20px; padding: 20px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3); backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1); max-width: 95vw;
+        }
+        h1 {
+            text-align: center; margin-bottom: 15px; font-size: clamp(1.5em, 4vw, 2.5em);
+            background: linear-gradient(90deg, #00ff88, #00d4ff);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        }
+        .info-bar {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 12px; padding: 8px 15px; background: rgba(0, 0, 0, 0.3);
+            border-radius: 10px; font-size: clamp(0.8em, 2vw, 1em);
+        }
+        .score { font-weight: bold; color: #00ff88; }
+        .high-score { color: #ffd700; }
+        .status { padding: 3px 12px; border-radius: 20px; background: rgba(255, 255, 255, 0.1); font-size: 0.85em; }
+        canvas {
+            display: block; border-radius: 10px; box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+            max-width: 100%; height: auto;
+        }
+        .controls { display: flex; justify-content: center; gap: 8px; margin-top: 15px; flex-wrap: wrap; }
+        .btn {
+            padding: 10px 20px; border: none; border-radius: 10px; font-size: 0.9em;
+            font-weight: bold; cursor: pointer; transition: all 0.3s ease; text-transform: uppercase;
+        }
+        .btn:active { transform: scale(0.95); }
+        .btn-start { background: linear-gradient(135deg, #00ff88, #00d4ff); color: #000; }
+        .btn-pause { background: linear-gradient(135deg, #ffd700, #ffaa00); color: #000; }
+        .btn-restart { background: linear-gradient(135deg, #ff6b6b, #ff8e53); color: #fff; }
+        .touch-controls {
+            display: grid; grid-template-columns: repeat(3, clamp(60px, 15vw, 80px));
+            grid-template-rows: repeat(3, clamp(60px, 15vw, 80px)); gap: 6px;
+            margin-top: 20px; justify-content: center;
+        }
+        .touch-btn {
+            background: rgba(255, 255, 255, 0.1); border: 2px solid rgba(255, 255, 255, 0.2);
+            border-radius: 12px; color: #fff; font-size: clamp(1.2em, 3vw, 1.8em);
+            cursor: pointer; transition: all 0.2s ease; display: flex; align-items: center;
+            justify-content: center; user-select: none; -webkit-user-select: none;
+        }
+        .touch-btn:active { background: rgba(255, 255, 255, 0.25); transform: scale(0.92); }
+        .touch-btn.up { grid-column: 2; grid-row: 1; }
+        .touch-btn.left { grid-column: 1; grid-row: 2; }
+        .touch-btn.start-touch { grid-column: 2; grid-row: 2; font-size: clamp(0.9em, 2.5vw, 1em); }
+        .touch-btn.right { grid-column: 3; grid-row: 2; }
+        .touch-btn.down { grid-column: 2; grid-row: 3; }
+        .instructions {
+            margin-top: 15px; text-align: center; color: rgba(255, 255, 255, 0.5);
+            font-size: clamp(0.7em, 2vw, 0.85em);
+        }
+        @media (max-width: 480px) {
+            .game-container { padding: 12px; border-radius: 12px; }
+            .info-bar { padding: 6px 10px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1>🐍 Jogo da Cobrinha</h1>
+        <div class="info-bar">
+            <div class="score">Pontos: <span id="score">0</span></div>
+            <div class="high-score">Recorde: <span id="highScore">0</span></div>
+            <div class="status" id="status">Pronto</div>
+        </div>
+        <canvas id="gameCanvas" width="600" height="400"></canvas>
+        <div class="controls">
+            <button class="btn btn-start" id="btnStart">▶ Iniciar</button>
+            <button class="btn btn-pause" id="btnPause">⏸ Pausar</button>
+            <button class="btn btn-restart" id="btnRestart">🔄 Reiniciar</button>
+        </div>
+        <div class="touch-controls">
+            <button class="touch-btn up" data-dir="UP">▲</button>
+            <button class="touch-btn left" data-dir="LEFT">◀</button>
+            <button class="touch-btn start-touch" id="btnStartTouch">🐍</button>
+            <button class="touch-btn right" data-dir="RIGHT">▶</button>
+            <button class="touch-btn down" data-dir="DOWN">▼</button>
+        </div>
+        <div class="instructions">Setas do teclado ou botões na tela</div>
+    </div>
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const highScoreEl = document.getElementById('highScore');
+        const statusEl = document.getElementById('status');
+        let highScore = parseInt(localStorage.getItem('snakeHighScore') || '0');
+        highScoreEl.textContent = highScore;
+        let running = false, gameLoop = null, lastStateHash = '';
+        let gameState = { corpo: [[300,200]], comida_x: 200, comida_y: 200, cor_fruta: [255,0,0], pontuacao: 0, game_over: false, iniciado: false, paused: false };
+        
+        function stateHash(s) { return JSON.stringify(s); }
+        
+        function drawGame() {
+            ctx.fillStyle = '#0a0a14'; ctx.fillRect(0, 0, 600, 400);
+            ctx.strokeStyle = 'rgba(255,255,255,0.03)'; ctx.lineWidth = 1;
+            for (let i = 0; i < 600; i += 20) { ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i,400); ctx.stroke(); }
+            for (let i = 0; i < 400; i += 20) { ctx.beginPath(); ctx.moveTo(0,i); ctx.lineTo(600,i); ctx.stroke(); }
+            const [r, g, b] = gameState.cor_fruta;
+            ctx.shadowColor = \`rgb(\${r},\${g},\${b})\`; ctx.shadowBlur = 15;
+            ctx.fillStyle = \`rgb(\${r},\${g},\${b})\`;
+            ctx.beginPath(); ctx.arc(gameState.comida_x+10, gameState.comida_y+10, 10, 0, Math.PI*2); ctx.fill();
+            ctx.shadowBlur = 0;
+            if (ctx.roundRect) {
+                for (let i = 0; i < gameState.corpo.length; i++) {
+                    const [cx, cy] = gameState.corpo[i];
+                    const isHead = i === gameState.corpo.length - 1;
+                    const intensity = 0.4 + (0.6 * (i / gameState.corpo.length));
+                    ctx.fillStyle = isHead ? '#00ff88' : \`rgba(0,\${Math.floor(255*intensity)},\${Math.floor(136*intensity)},0.9)\`;
+                    if (isHead) { ctx.shadowColor='#00ff88'; ctx.shadowBlur=10; }
+                    ctx.beginPath(); ctx.roundRect(cx, cy, 20, 20, isHead?5:3); ctx.fill();
+                    ctx.shadowBlur = 0;
+                    if (isHead) { ctx.fillStyle='#000'; ctx.beginPath(); ctx.arc(cx+6,cy+8,2,0,Math.PI*2); ctx.arc(cx+14,cy+8,2,0,Math.PI*2); ctx.fill(); }
+                }
+            } else {
+                for (let i = 0; i < gameState.corpo.length; i++) {
+                    const [cx, cy] = gameState.corpo[i];
+                    const isHead = i === gameState.corpo.length - 1;
+                    ctx.fillStyle = isHead ? '#00ff88' : \`rgba(0,\${Math.floor(200)},\${Math.floor(100)},0.9)\`;
+                    ctx.fillRect(cx, cy, 20, 20);
+                    if (isHead) { ctx.fillStyle='#000'; ctx.fillRect(cx+4,cy+6,4,4); ctx.fillRect(cx+12,cy+6,4,4); }
+                }
+            }
+            if (gameState.game_over) {
+                ctx.fillStyle='rgba(0,0,0,0.7)'; ctx.fillRect(0,0,600,400);
+                ctx.font='bold 48px Arial'; ctx.fillStyle='#ff6b6b'; ctx.textAlign='center';
+                ctx.fillText('GAME OVER',300,180);
+                ctx.font='24px Arial'; ctx.fillStyle='#fff';
+                ctx.fillText(\`Pontuação: \${gameState.pontuacao}\`,300,230);
+            }
+            if (!gameState.iniciado && !gameState.game_over) {
+                ctx.fillStyle='rgba(0,0,0,0.5)'; ctx.fillRect(0,0,600,400);
+                ctx.font='bold 36px Arial'; ctx.fillStyle='#00ff88'; ctx.textAlign='center';
+                ctx.fillText('🐍 COBRINHA',300,180);
+                ctx.font='20px Arial'; ctx.fillStyle='#fff';
+                ctx.fillText('Clique INICIAR para jogar',300,230);
+            }
+            if (gameState.paused && gameState.iniciado) {
+                ctx.fillStyle='rgba(0,0,0,0.6)'; ctx.fillRect(0,0,600,400);
+                ctx.font='bold 42px Arial'; ctx.fillStyle='#ffd700'; ctx.textAlign='center';
+                ctx.fillText(' PAUSADO',300,200);
+            }
+        }
+        
+        async function sendInput(direction) {
+            try {
+                await fetch('/input', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({direction}) });
+                fetchGameState();
+            } catch(e) { console.error('Erro input:', e); }
+        }
+        
+        async function fetchGameState() {
+            try {
+                const response = await fetch('/state');
+                const newState = await response.json();
+                const newHash = stateHash(newState);
+                if (newHash !== lastStateHash) {
+                    gameState = newState;
+                    lastStateHash = newHash;
+                    scoreEl.textContent = gameState.pontuacao;
+                    if (gameState.pontuacao > highScore) {
+                        highScore = gameState.pontuacao;
+                        highScoreEl.textContent = highScore;
+                        localStorage.setItem('snakeHighScore', highScore);
+                    }
+                    if (gameState.game_over) { statusEl.textContent='Game Over'; statusEl.style.background='rgba(255,107,107,0.3)'; }
+                    else if (gameState.paused) { statusEl.textContent='Pausado'; statusEl.style.background='rgba(255,215,0,0.3)'; }
+                    else if (gameState.iniciado) { statusEl.textContent='Jogando'; statusEl.style.background='rgba(0,255,136,0.3)'; }
+                    else { statusEl.textContent='Pronto'; statusEl.style.background='rgba(255,255,255,0.1)'; }
+                }
+                drawGame();
+            } catch(e) { console.error('Erro state:', e); }
+        }
+        
+        async function startGameLoop() {
+            if (running) return;
+            running = true;
+            await sendInput('START');
+            gameLoop = setInterval(fetchGameState, 80);
+        }
+        
+        function stopGameLoop() { running = false; if (gameLoop) { clearInterval(gameLoop); gameLoop = null; } }
+        
+        document.getElementById('btnStart').addEventListener('click', startGameLoop);
+        document.getElementById('btnPause').addEventListener('click', async () => { await sendInput('PAUSE'); fetchGameState(); });
+        document.getElementById('btnRestart').addEventListener('click', async () => { stopGameLoop(); await sendInput('RESTART'); fetchGameState(); });
+        document.getElementById('btnStartTouch').addEventListener('click', startGameLoop);
+        document.querySelectorAll('.touch-btn[data-dir]').forEach(btn => { btn.addEventListener('click', () => sendInput(btn.dataset.dir)); });
+        
+        document.addEventListener('keydown', (e) => {
+            const keyMap = {'ArrowUp':'UP','ArrowDown':'DOWN','ArrowLeft':'LEFT','ArrowRight':'RIGHT','w':'UP','s':'DOWN','a':'LEFT','d':'RIGHT'};
+            if (keyMap[e.key]) { e.preventDefault(); sendInput(keyMap[e.key]); }
+            if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!running) startGameLoop(); }
+            if (e.key === 'r' || e.key === 'R') { stopGameLoop(); sendInput('RESTART'); }
+            if (e.key === 'p' || e.key === 'P') { sendInput('PAUSE'); }
+        });
+        
+        drawGame(); fetchGameState();
+    </script>
+</body>
+</html>
+'''
+
+game_instance = Game()
+
+def run_pygame_loop():
+    pygame.init()
+    screen = pygame.display.set_mode((LARGURA, ALTURA), pygame.HIDDEN)
+    clock = pygame.time.Clock()
+    logger.info("Pygame game loop started")
+    
+    while True:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                pygame.quit()
+                return
+        
+        game_instance.update()
+        clock.tick(FPS)
+
+pygame_thread = threading.Thread(target=run_pygame_loop, daemon=True)
+pygame_thread.start()
+
+@app.route('/')
+def index():
+    return render_template_string(TEMPLATE)
+
+@app.route('/input', methods=['POST'])
+def handle_input():
+    data = request.json
+    direction = data.get('direction', '')
+    game_instance.handle_input(direction)
+    return jsonify({'status': 'ok'})
+
+@app.route('/state')
+def get_state():
+    return jsonify(game_instance.get_state())
+
+@app.route('/health')
+def health():
+    return jsonify({'status': 'healthy', 'game_running': pygame_thread.is_alive()})
+
+if __name__ == '__main__':
+    port = int(os.environ.get('PORT', 5000))
+    host = os.environ.get('HOST', '0.0.0.0')
+    debug = os.environ.get('DEBUG', 'false').lower() == 'true'
+    logger.info(f"Starting on {host}:{port} (debug={debug})")
+    app.run(host=host, port=port, debug=debug)
+`,
+            "requirements.txt": `Flask==3.0.0
+pygame==2.5.2
+gunicorn==21.2.0
+`,
+            "Dockerfile": `FROM python:3.11-slim
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y \\
+    libsdl2-dev \\
+    libsdl2-image-dev \\
+    libsdl2-mixer-dev \\
+    libsdl2-ttf-dev \\
+    libportmidi-dev \\
+    libfreetype6-dev \\
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY app.py .
+
+EXPOSE \\${PORT:-5000}
+
+ENV PYGAME_HIDE_SUPPORT_PROMPT=1
+ENV PORT=5000
+
+CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "4", "--threads", "2", "--timeout", "120", "--worker-class", "gthread", "app:app"]
+`,
+            "docker-compose.yml": `version: '3.8'
+
+services:
+  snake-game:
+    build: .
+    container_name: snake-game
+    ports:
+      - "5000:5000"
+    environment:
+      - PORT=5000
+      - PYGAME_HIDE_SUPPORT_PROMPT=1
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+  nginx:
+    image: nginx:alpine
+    container_name: snake-nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf
+    depends_on:
+      snake-game:
+        condition: service_healthy
+    restart: unless-stopped
+`,
+            "nginx.conf": `server {
+    listen 80;
+    server_name _;
+
+    client_max_body_size 10M;
+
+    location / {
+        proxy_pass http://snake-game:5000;
+        proxy_set_header Host \\$host;
+        proxy_set_header X-Real-IP \\$remote_addr;
+        proxy_set_header X-Forwarded-For \\$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \\$scheme;
+        
+        proxy_http_version 1.1;
+        proxy_set_header Connection "upgrade";
+        
+        proxy_connect_timeout 60s;
+        proxy_send_timeout 60s;
+        proxy_read_timeout 60s;
+    }
+
+    location /health {
+        proxy_pass http://snake-game:5000/health;
+    }
+}
+`,
+            "Procfile": `web: gunicorn --bind 0.0.0.0:\\$PORT --workers 4 --threads 2 --timeout 120 --worker-class gthread app:app
+`,
+            "deploy.sh": `#!/bin/bash
+set -e
+
+echo "🐍 Snake Game - Deployment Script"
+echo "=================================="
+echo ""
+
+COLOR='\\033[0;32m'
+NC='\\033[0m'
+RED='\\033[0;31m'
+
+check_command() {
+    if ! command -v \\$1 &> /dev/null; then
+        echo -e "\\${RED}❌ \\$1 não encontrado!\\${NC}"
+        return 1
+    fi
+    echo -e "\\${COLOR}✅ \\$1 encontrado\\${NC}"
+    return 0
+}
+
+DEPLOY_OPTION=""
+
+echo "Escolha o método de deployment:"
+echo "  1) Docker Compose (Local)"
+echo "  2) Docker (Standalone)"
+echo "  3) Render (Cloud - Grátis)"
+echo "  4) Railway (Cloud)"
+echo "  5) Limpar/Stop"
+echo ""
+read -p "Opção [1-5]: " choice
+
+case \\$choice in
+    1)
+        echo -e "\\n\\${COLOR}🐳 Deploy com Docker Compose...\\${NC}"
+        check_command docker || exit 1
+        check_command docker-compose || check_command "docker compose" || exit 1
+        
+        if command -v docker-compose &> /dev/null; then
+            docker-compose down --remove-orphans 2>/dev/null || true
+            docker-compose up -d --build
+        else
+            docker compose down --remove-orphans 2>/dev/null || true
+            docker compose up -d --build
+        fi
+        
+        echo -e "\\n\\${COLOR}✅ Deploy concluído!\\${NC}"
+        echo "📱 Acesse: http://localhost"
+        echo "🔍 Health: http://localhost/health"
+        echo ""
+        echo "Para parar: docker-compose down"
+        ;;
+        
+    2)
+        echo -e "\\n\\${COLOR}🐳 Build Docker Standalone...\\${NC}"
+        check_command docker || exit 1
+        
+        docker build -t snake-game .
+        docker run -d --name snake-game -p 5000:5000 -e PORT=5000 snake-game
+        
+        echo -e "\\n\\${COLOR}✅ Container rodando!\\${NC}"
+        echo "📱 Acesse: http://localhost:5000"
+        echo "🔍 Health: http://localhost:5000/health"
+        echo ""
+        echo "Para parar: docker stop snake-game && docker rm snake-game"
+        ;;
+        
+    3)
+        echo -e "\\n\\${COLOR}☁️ Deploy no Render...\\${NC}"
+        echo ""
+        echo "Siga estes passos:"
+        echo "  1. Crie uma conta em https://render.com"
+        echo "  2. Push este projeto para o GitHub"
+        echo "  3. No Render, crie um novo Web Service"
+        echo "  4. Conecte seu repositório GitHub"
+        echo "  5. Configure:"
+        echo "     - Runtime: Python 3"
+        echo "     - Build: pip install -r requirements.txt"
+        echo "     - Start: gunicorn --bind 0.0.0.0:\\$PORT --workers 4 --threads 2 --timeout 120 --worker-class gthread app:app"
+        echo "     - Plan: Free"
+        echo ""
+        echo "📱 O Render irá gerar uma URL pública automaticamente!"
+        ;;
+        
+    4)
+        echo -e "\\n\\${COLOR}☁️ Deploy no Railway...\\${NC}"
+        echo ""
+        echo "Siga estes passos:"
+        echo "  1. Crie uma conta em https://railway.app"
+        echo "  2. Instale o Railway CLI: npm i -g @railway/cli"
+        echo "  3. Login: railway login"
+        echo "  4. railway init"
+        echo "  5. railway up"
+        echo ""
+        echo "Ou via Dashboard:"
+        echo "  1. Conecte seu GitHub ao Railway"
+        echo "  2. Deploy do repositório"
+        echo "  3. Railway detectará automaticamente o Procfile"
+        echo ""
+        echo "📱 URL pública gerada automaticamente!"
+        ;;
+        
+    5)
+        echo -e "\\n\\${COLOR}🧹 Limpando containers...\\${NC}"
+        docker stop snake-game 2>/dev/null || true
+        docker rm snake-game 2>/dev/null || true
+        if command -v docker-compose &> /dev/null; then
+            docker-compose down --remove-orphans 2>/dev/null || true
+        else
+            docker compose down --remove-orphans 2>/dev/null || true
+        fi
+        echo -e "\\${COLOR}✅ Containers parados!\\${NC}"
+        ;;
+        
+    *)
+        echo -e "\\${RED}Opção inválida!\\${NC}"
+        exit 1
+        ;;
+esac
+`,
+            "README.md": `# 🐍 Snake Game - Flask + Pygame
+
+Jogo da cobrinha com sistema de pontos, frutas coloridas e interface web moderna.
+
+## 🚀 Deploy Rápido
+
+### Docker Compose (Recomendado)
+\`\`\`bash
+docker-compose up -d --build
+\`\`\`
+Acesse: http://localhost
+
+### Docker Standalone
+\`\`\`bash
+docker build -t snake-game .
+docker run -d -p 5000:5000 snake-game
+\`\`\`
+
+### Render (Cloud Gratuito)
+1. Push para GitHub
+2. Criar Web Service no Render
+3. Build: \`pip install -r requirements.txt\`
+4. Start: \`gunicorn --bind 0.0.0.0:\\$PORT --workers 4 --threads 2 --timeout 120 --worker-class gthread app:app\`
+
+### Railway
+\`\`\`bash
+railway init && railway up
+\`\`\`
+
+## 🎮 Controles
+
+| Ação | Teclado | Touch |
+|------|---------|-------|
+| Iniciar | Espaço/Enter | Botão INICIAR |
+| Direção | Setas/WASD | Botões direcionais |
+| Pausar | P | Botão PAUSAR |
+| Reiniciar | R | Botão REINICIAR |
+
+## 📁 Estrutura
+
+\`\`\`
+snake-game/
+├── app.py              # Flask + Pygame
+├── requirements.txt    # Dependências Python
+├── Dockerfile          # Docker image
+├── docker-compose.yml  # Multi-container
+├── nginx.conf          # Reverse proxy
+├── Procfile            # Deploy cloud
+├── deploy.sh           # Script de deploy
+└── .env.example        # Variáveis de ambiente
+\`\`\`
+
+## 🛠️ Tech Stack
+
+- **Backend**: Flask + Pygame
+- **Frontend**: HTML5 Canvas + CSS3
+- **Server**: Gunicorn + Nginx
+- **Deploy**: Docker / Render / Railway
+`,
+            ".dockerignore": `__pycache__
+*.pyc
+*.pyo
+.env
+.git
+.gitignore
+README.md
+*.md
+Dockerfile
+docker-compose.yml
+.dockerignore
+.venv
+venv
+.env.example
+`,
+            ".env.example": `PORT=5000
+HOST=0.0.0.0
+DEBUG=false
+PYGAME_HIDE_SUPPORT_PROMPT=1
+`
+        };
+
+        document.getElementById('downloadBtn').addEventListener('click', function() {
+            const btn = this;
+            const status = document.getElementById('status');
+            
+            btn.disabled = true;
+            btn.style.opacity = '0.5';
+            status.textContent = 'Gerando ZIP...';
+
+            const zip = new JSZip();
+            
+            for (const [name, content] of Object.entries(files)) {
+                zip.file(name, content);
+            }
+            
+            zip.generateAsync({type:"blob"})
+                .then(function(blob) {
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = "snake-game-project.zip";
+                    document.body.appendChild(a);
+                    a.click();
+                    setTimeout(function() {
+                        document.body.removeChild(a);
+                        window.URL.revokeObjectURL(url);
+                        btn.disabled = false;
+                        btn.style.opacity = '1';
+                        status.textContent = 'Download concluído!';
+                    }, 0);
+                })
+                .catch(function(err) {
+                    status.textContent = 'Erro ao gerar ZIP.';
+                    console.error(err);
+                    btn.disabled = false;
+                    btn.style.opacity = '1';
+                });
+        });
+    </script>
+</body>
+</html>
+
